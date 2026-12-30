@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fartkarta</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#fff;--fg:#17251c;--go:#0b6b43;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#17251c;--fg:#f2f7f3;color-scheme:dark}}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:18px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{text-align:center;padding:env(safe-area-inset-top) 8px 8px}
+#speed{font-size:88px;font-weight:800;line-height:1.1}
+#info{display:flex;justify-content:space-around}
+#map{flex:1}
+button{margin:10px 10px calc(10px + env(safe-area-inset-bottom));padding:20px;border:0;border-radius:8px;background:var(--go);color:#fff;font:700 20px system-ui}
+</style>
+</head>
+<body>
+<header>
+<div><span id="speed">0</span> km/h</div>
+<div id="info"><span id="top">Topp 0</span><span id="dist">0,00 km</span><span id="time">0:00</span></div>
+<div id="msg" role="status">Endast för privat väg eller bana</div>
+</header>
+<div id="map"></div>
+<button id="btn">Starta</button>
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map('map').setView([60.607,15.63],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const line=L.polyline([],{color:'#0b6b43',weight:6}).addTo(map);
+let watch=null,timer,last,me,top_=0,dist=0,start;
+function update(g){
+  const c=g.coords;
+  if(c.accuracy>30){$('msg').textContent='Väntar på bättre GPS-signal…';return}
+  $('msg').textContent='Mäter';
+  const p=L.latLng(c.latitude,c.longitude);
+  let v=c.speed;
+  if(last){
+    const d=last.p.distanceTo(p),s=(g.timestamp-last.t)/1000;
+    if(v===null&&s>0)v=d/s;
+    if(v>1)dist+=d;
+  }
+  last={p,t:g.timestamp};
+  const kmh=Math.round((v||0)*3.6);
+  top_=Math.max(top_,kmh);
+  $('speed').textContent=kmh;
+  $('top').textContent='Topp '+top_;
+  $('dist').textContent=(dist/1000).toFixed(2).replace('.',',')+' km';
+  line.addLatLng(p);
+  if(!me)me=L.circleMarker(p,{radius:8,color:'#fff',fillColor:'#d6336c',fillOpacity:1}).addTo(map);
+  me.setLatLng(p);map.setView(p,17);
+}
+$('btn').onclick=()=>{
+  if(watch!==null){
+    navigator.geolocation.clearWatch(watch);clearInterval(timer);watch=null;
+    $('speed').textContent=0;$('btn').textContent='Starta';$('msg').textContent='Stoppad';return;
+  }
+  if(!navigator.geolocation){$('msg').textContent='Webbläsaren saknar GPS-stöd.';return}
+  top_=dist=0;last=null;start=Date.now();line.setLatLngs([]);
+  $('top').textContent='Topp 0';$('dist').textContent='0,00 km';$('time').textContent='0:00';
+  watch=navigator.geolocation.watchPosition(update,()=>{$('msg').textContent='Ingen position. Tillåt plats och öppna via https.'},{enableHighAccuracy:true,maximumAge:0});
+  timer=setInterval(()=>{const s=Math.floor((Date.now()-start)/1000);$('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
+  navigator.wakeLock?.request('screen').catch(()=>{});
+  $('btn').textContent='Stoppa';$('msg').textContent='Söker position…';
+};
+</script>
+</body>
+</html>
